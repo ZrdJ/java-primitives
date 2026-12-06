@@ -1,7 +1,7 @@
 ---
 type: spec
 title: Cryptographic Byte Transforms
-updated: 2026-09-01
+updated: 2026-12-06
 ---
 
 ## Purpose
@@ -14,28 +14,36 @@ and the `*EncryptedKeyBytes` classes — instead of assembling
 
 ## Requirements
 
-### Requirement: AES encryption and decryption build their key and parameters from the given Bytes, and wrap any failure
-`req~cryptographic-byte-transforms.aes-encrypt-decrypt~1`
+### Requirement: AES encryption and decryption use AES-GCM with a PBKDF2-derived key and a random IV, and wrap any failure
+`req~cryptographic-byte-transforms.aes-encrypt-decrypt~2`
 
-`Bytes.encryptAES(key, salt)` and `decryptAES(key, salt)` construct a
-`SecretKeySpec` from `key.bytes()` with algorithm name `"AES"`, and a
-`PBEParameterSpec` from `salt.bytes()` with an iteration count of `20`,
-then call `Cipher.getInstance("AES")` and run `doFinal` on the payload's
-bytes in `ENCRYPT_MODE`/`DECRYPT_MODE` respectively. Any exception during
-setup or execution — including a wrong key on decryption — is wrapped as
-an unchecked `IllegalStateException`.
+`Bytes.encryptAES(key, salt)` treats `key` as a password of any length
+and derives a 256-bit AES key via `PBKDF2WithHmacSHA256` with `600_000`
+iterations from `key` and `salt`. It encrypts with `AES/GCM/NoPadding`
+and a 128-bit tag under a fresh random 12-byte IV per call, and returns
+`IV ‖ ciphertext ‖ tag`. `decryptAES(key, salt)` derives the same key,
+reads the IV from the first 12 bytes and decrypts the rest. Any
+exception during setup or execution — including a wrong key or a
+tampered ciphertext on decryption — is wrapped as an unchecked
+`IllegalStateException`.
 
 #### Scenario: Round trip with the same key and salt
 
-- **WHEN** a `Bytes` value is encrypted with `encryptAES(key, salt)` and
-  the result is decrypted with `decryptAES(key, salt)` using the same
-  key and salt
+- **WHEN** a `Bytes` value is encrypted with `encryptAES(key, salt)`
+  using a key of any length, and the result is decrypted with
+  `decryptAES(key, salt)` using the same key and salt
 - **THEN** the decrypted `Bytes` equals the original
+
+#### Scenario: Each encryption uses a fresh IV
+
+- **WHEN** the same `Bytes` value is encrypted twice with the same key
+  and salt
+- **THEN** the two results differ
 
 #### Scenario: Cipher failure is wrapped
 
-- **WHEN** encryption or decryption fails for any reason (for example
-  decrypting with the wrong key)
+- **WHEN** decryption fails, for example with a wrong key or a tampered
+  ciphertext
 - **THEN** an `IllegalStateException` is thrown, wrapping the original
   cause, not the original checked exception
 

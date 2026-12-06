@@ -3,36 +3,60 @@ package com.github.zrdj.java.primitives.bytes.encrypted;
 import com.github.zrdj.java.primitives.bytes.Bytes;
 import org.junit.Test;
 
+import java.util.Arrays;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * `req~cryptographic-byte-transforms.aes-encrypt-decrypt~1` documents two scenarios: a
- * successful round trip, and a wrapped failure. Only the second is testable here.
- *
- * {@code Cipher.getInstance("AES")} resolves to ECB mode under the SunJCE provider (confirmed on
- * both Temurin 11 and Temurin 25 in this repo's devcontainer), and ECB's {@code Cipher.init}
- * rejects any non-null {@code AlgorithmParameterSpec} -- including the {@code PBEParameterSpec}
- * that {@link AESEncryptedBytes}/{@link AESDecryptedBytes} unconditionally construct from the
- * salt. The result: {@code encryptAES} throws on every call, for any key, before decryption is
- * ever reached -- there is no key for which the documented round trip currently succeeds, and no
- * way to isolate "decrypting with the wrong key" as a distinct trigger from "encrypting at all".
- *
- * This is the concrete, reproducible shape of the already-flagged, deliberately-undocumented
- * finding ("the JCE provider decides the mode, not this repo") -- not a new defect. Fixing it
- * means choosing a cipher mode/padding/parameter scheme, a security-relevant API decision left to
- * the maintainer; see the worklog for the reported finding. The round-trip scenario is therefore
- * left without a test rather than one that could never pass without touching that decision.
- */
 public class AESEncryptedBytesTest {
 
-    // [impl->req~cryptographic-byte-transforms.aes-encrypt-decrypt~1]
-    @Test
-    public void cipherFailureIsWrapped() {
-        final Bytes key = Bytes.of("0123456789abcdef");
-        final Bytes salt = Bytes.of("saltsalt");
-        final Bytes value = Bytes.of("top secret message");
+    private static final Bytes SALT = Bytes.of("saltsalt");
+    private static final Bytes VALUE = Bytes.of("top secret message");
 
-        assertThatThrownBy(() -> value.encryptAES(key, salt))
+    // [impl->req~cryptographic-byte-transforms.aes-encrypt-decrypt~2]
+    @Test
+    public void roundTripReturnsOriginalForAnyKeyLength() {
+        for (final String keyText : Arrays.asList("k", "0123456789abcdef", "0123456789".repeat(10))) {
+            final Bytes key = Bytes.of(keyText);
+
+            final Bytes decrypted = VALUE.encryptAES(key, SALT).decryptAES(key, SALT);
+
+            assertThat(decrypted).isEqualTo(VALUE);
+        }
+    }
+
+    // [impl->req~cryptographic-byte-transforms.aes-encrypt-decrypt~2]
+    @Test
+    public void encryptingTwiceYieldsDifferentBytes() {
+        final Bytes key = Bytes.of("0123456789abcdef");
+
+        final Bytes first = VALUE.encryptAES(key, SALT);
+        final Bytes second = VALUE.encryptAES(key, SALT);
+
+        assertThat(first).isNotEqualTo(second);
+        assertThat(first.bytes().length).isEqualTo(12 + VALUE.bytes().length + 16);
+        assertThat(second.bytes().length).isEqualTo(12 + VALUE.bytes().length + 16);
+    }
+
+    // [impl->req~cryptographic-byte-transforms.aes-encrypt-decrypt~2]
+    @Test
+    public void decryptingWithWrongKeyThrows() {
+        final Bytes encrypted = VALUE.encryptAES(Bytes.of("0123456789abcdef"), SALT);
+        final Bytes otherKey = Bytes.of("fedcba9876543210");
+
+        assertThatThrownBy(() -> encrypted.decryptAES(otherKey, SALT))
+                .isInstanceOf(IllegalStateException.class)
+                .hasCauseInstanceOf(Exception.class);
+    }
+
+    // [impl->req~cryptographic-byte-transforms.aes-encrypt-decrypt~2]
+    @Test
+    public void decryptingTamperedCiphertextThrows() {
+        final Bytes key = Bytes.of("0123456789abcdef");
+        final byte[] tampered = VALUE.encryptAES(key, SALT).bytes().clone();
+        tampered[tampered.length - 1] ^= 1;
+
+        assertThatThrownBy(() -> Bytes.of(tampered).decryptAES(key, SALT))
                 .isInstanceOf(IllegalStateException.class)
                 .hasCauseInstanceOf(Exception.class);
     }
