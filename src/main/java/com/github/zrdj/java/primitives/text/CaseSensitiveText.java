@@ -54,4 +54,9 @@ public class CaseSensitiveText extends AbstractText {
         }
         return Objects.equals(asString(), other);
     }
+
+    @Override
+    protected Text sameKind(final String value) {
+        return new CaseSensitiveText(value);
+    }
 }

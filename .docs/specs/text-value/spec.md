@@ -1,7 +1,7 @@
 ---
 type: spec
 title: Text Value
-updated: 2026-09-01
+updated: 2026-12-06
 ---
 
 ## Purpose
@@ -80,25 +80,63 @@ one. `CaseSensitiveText`'s equivalents do none of this lowercasing.
   `Text.caseSensitive("onetwo")`
 - **THEN** it returns `false`
 
-### Requirement: findFirst always returns a case-insensitive result, or the shared empty value
-`req~text-value.find-first~1`
+### Requirement: Texts of different kinds are never equal; within a kind, that kind's rule decides
+`req~text-value.equality~1`
+
+`AbstractText.equals` returns `false` whenever the other object's
+concrete class differs from the receiver's, so a `CaseSensitiveText`
+never equals a `CaseInsensitiveText`, in either direction. This keeps
+`equals` symmetric and transitive. Only for the same class does it
+delegate to `isEqualTo`: `CaseInsensitiveText` compares ignoring case,
+`CaseSensitiveText` compares exactly. `hashCode` stays per class.
+
+#### Scenario: Equality across kinds is false in both directions
+
+- **WHEN** `Text.caseSensitive("A").equals(Text.caseInsensitive("A"))`
+  and `Text.caseInsensitive("A").equals(Text.caseSensitive("A"))` are
+  called
+- **THEN** both return `false`
+
+#### Scenario: Case-insensitive texts differing only in case are equal
+
+- **WHEN** `Text.caseInsensitive("a").equals(Text.caseInsensitive("A"))`
+  is called
+- **THEN** it returns `true`
+
+#### Scenario: Case-sensitive texts differing only in case are not equal
+
+- **WHEN** `Text.caseSensitive("a").equals(Text.caseSensitive("A"))` is
+  called
+- **THEN** it returns `false`
+
+### Requirement: findFirst returns a result of the same kind as the text it is called on
+`req~text-value.find-first~2`
 
 `findFirst(regex)` compiles `regex` as a `java.util.regex.Pattern` and
 matches it against `orElse("")` (an absent value is searched as empty
-text). On a match, it returns `new CaseInsensitiveText(matcher.group(0))`
-— always case-insensitive, even when called on a `CaseSensitiveText`.
-When there is no match, it returns the shared `Text.empty` value.
+text). On a match, it returns the first matched substring wrapped in the
+receiver's kind: a `CaseSensitiveText` on a `CaseSensitiveText`, a
+`CaseInsensitiveText` on a `CaseInsensitiveText`. When there is no
+match, it returns a null-valued text of that same kind.
 
-#### Scenario: Match found
+#### Scenario: Match found on a case-sensitive text
 
-- **WHEN** `findFirst("[0-9]+")` is called on a `Text` containing digits
+- **WHEN** `findFirst("[0-9]+")` is called on a `CaseSensitiveText`
+  containing digits
+- **THEN** it returns a `CaseSensitiveText` wrapping the first matched
+  substring
+
+#### Scenario: Match found on a case-insensitive text
+
+- **WHEN** `findFirst("[0-9]+")` is called on a `CaseInsensitiveText`
+  containing digits
 - **THEN** it returns a `CaseInsensitiveText` wrapping the first matched
   substring
 
 #### Scenario: No match found
 
 - **WHEN** `findFirst(regex)` is called and the pattern does not match
-- **THEN** the shared `Text.empty` value is returned
+- **THEN** it returns a null-valued text of the receiver's kind
 
 ### Requirement: asBytes() is empty for an absent value, UTF-8 otherwise
 `req~text-value.as-bytes~1`

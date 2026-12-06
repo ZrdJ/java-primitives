@@ -20,13 +20,12 @@ public abstract class AbstractText implements Text {
         if (this == o) {
             return true;
         }
-        if (o == null || !Text.class.isAssignableFrom(o.getClass())) {
+        // Texts of different kinds are never equal, otherwise equals would be neither symmetric nor transitive.
+        if (o == null || getClass() != o.getClass()) {
             return false;
         }
 
-        final Text that = (Text) o;
-
-        return isEqualTo(that.asString());
+        return isEqualTo(((Text) o).asString());
     }
 
     @Override
@@ -34,11 +33,13 @@ public abstract class AbstractText implements Text {
         final Pattern pattern = Pattern.compile(regex);
         final Matcher matcher = pattern.matcher(orElse(""));
 
-        return matcher.find() ? new CaseInsensitiveText(matcher.group(0)) : empty;
+        return sameKind(matcher.find() ? matcher.group(0) : null);
     }
 
     @Override
     public abstract int hashCode();
 
     protected abstract boolean isEqualTo(final String other);
+
+    protected abstract Text sameKind(final String value);
 }

@@ -50,19 +50,56 @@ public class TextTest {
         assertThat(Text.caseSensitive("onetwo").startsWith("ONE")).isFalse();
     }
 
-    // [impl->req~text-value.find-first~1]
+    // [impl->req~text-value.equality~1]
     @Test
-    public void matchFoundReturnsACaseInsensitiveResult() {
+    public void textsOfDifferentKindsAreNeverEqual() {
+        final Text caseSensitive = Text.caseSensitive("A");
+        final Text caseInsensitive = Text.caseInsensitive("A");
+
+        assertThat(caseSensitive.equals(caseInsensitive)).isFalse();
+        assertThat(caseInsensitive.equals(caseSensitive)).isFalse();
+    }
+
+    // [impl->req~text-value.equality~1]
+    @Test
+    public void caseInsensitiveTextsDifferingOnlyInCaseAreEqual() {
+        assertThat(Text.caseInsensitive("a")).isEqualTo(Text.caseInsensitive("A"));
+    }
+
+    // [impl->req~text-value.equality~1]
+    @Test
+    public void caseSensitiveTextsDifferingOnlyInCaseAreNotEqual() {
+        assertThat(Text.caseSensitive("a")).isNotEqualTo(Text.caseSensitive("A"));
+    }
+
+    // [impl->req~text-value.find-first~2]
+    @Test
+    public void matchFoundOnCaseSensitiveTextReturnsACaseSensitiveResult() {
         final Text result = Text.caseSensitive("order 42 confirmed").findFirst("[0-9]+");
+
+        assertThat(result).isInstanceOf(CaseSensitiveText.class);
+        assertThat(result.asString()).isEqualTo("42");
+    }
+
+    // [impl->req~text-value.find-first~2]
+    @Test
+    public void matchFoundOnCaseInsensitiveTextReturnsACaseInsensitiveResult() {
+        final Text result = Text.caseInsensitive("order 42 confirmed").findFirst("[0-9]+");
 
         assertThat(result).isInstanceOf(CaseInsensitiveText.class);
         assertThat(result.asString()).isEqualTo("42");
     }
 
-    // [impl->req~text-value.find-first~1]
+    // [impl->req~text-value.find-first~2]
     @Test
-    public void noMatchFoundReturnsTheSharedEmptyValue() {
-        assertThat(Text.caseSensitive("no digits here").findFirst("[0-9]+")).isSameAs(Text.empty);
+    public void noMatchFoundReturnsANullValuedTextOfTheSameKind() {
+        final Text caseSensitive = Text.caseSensitive("no digits here").findFirst("[0-9]+");
+        final Text caseInsensitive = Text.caseInsensitive("no digits here").findFirst("[0-9]+");
+
+        assertThat(caseSensitive).isInstanceOf(CaseSensitiveText.class);
+        assertThat(caseSensitive.isNull()).isTrue();
+        assertThat(caseInsensitive).isInstanceOf(CaseInsensitiveText.class);
+        assertThat(caseInsensitive.isNull()).isTrue();
     }
 
     // [impl->req~text-value.as-bytes~1]
