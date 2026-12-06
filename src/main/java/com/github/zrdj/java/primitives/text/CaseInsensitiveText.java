@@ -60,4 +60,9 @@ public class CaseInsensitiveText extends AbstractText {
         }
         return _value.equalsIgnoreCase(other);
     }
+
+    @Override
+    protected Text sameKind(final String value) {
+        return new CaseInsensitiveText(value);
+    }
 }
